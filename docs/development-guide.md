@@ -3,12 +3,248 @@
 This guide contains detailed development practices, workflows, and standards for Data Canary AI project.
 
 ## Table of Contents
+- [Content Caching and Context Management](#content-caching-and-context-management-token-efficiency)
+- [Planning and Impact Analysis](#planning-and-impact-analysis)
 - [Pre-Commit Checklist](#pre-commit-checklist)
 - [Git Workflow](#git-workflow)
 - [Code Quality Standards](#code-quality-standards)
 - [Python Development Guidelines](#python-development-guidelines)
 - [Testing Standards](#testing-standards)
 - [Common Issues & Solutions](#common-issues--solutions)
+
+---
+
+## Content Caching and Context Management (Token Efficiency)
+
+**To minimize token usage, avoid re-reading files unnecessarily.**
+
+### Strategy 1: Use Conversation History
+
+When you need to reference a file, check if you already read it in this conversation:
+
+```bash
+# Instead of: Read file again ❌
+
+# Check conversation history first ✅
+# Look for previous Read tool calls with the same file path
+# If found, reference that content instead of re-reading
+```
+
+**Example:**
+
+```bash
+# Inefficient ❌ - Wastes ~500 tokens
+File: docs/decision-records.md (first read)
+File: docs/decision-records.md (second read)
+File: docs/decision-records.md (third read)
+
+# Efficient ✅ - Read once, reference context
+File: docs/decision-records.md (read once)
+[Later in conversation] "As we saw in decision-records.md earlier..."
+```
+
+### Strategy 2: Create Context Summary
+
+After reading multiple files, create a summary note for yourself:
+
+```
+# Context Summary for Task X
+- docs/project-spec.md: MVP0 requirements [Lines 50-100]
+- docs/project-status.md: Polars Lazy API blocker line 94
+- CLAUDE.md: Repository structure [Lines 15-40]
+
+Next: Need to check data_canary/core/basic_profiler.py for Lazy API usage
+```
+
+This helps you track what you've already loaded into context.
+
+### Strategy 3: Check Git Status Before Re-reading
+
+```bash
+# Only re-read IF file has changed
+git diff --name-only HEAD  # Shows modified files
+
+# If file not listed, content hasn't changed - use cached version
+```
+
+### Strategy 4: Batch Related Reads
+
+```bash
+# Inefficient ❌ - 3 separate Read calls
+Read docs/project-status.md
+[Work...]
+Read docs/changelog.md
+[Work...]
+Read docs/decision-records.md
+
+# Efficient ✅ - 1 call with multiple reads
+Read docs/project-status.md
+docs/changelog.md
+docs/decision-records.md
+```
+
+**Key principle:** Read once, reference throughout conversation.
+
+---
+
+## Planning and Impact Analysis
+
+**BEFORE writing ANY code, you must complete this planning phase.**
+
+### Step 1: Identify ALL Affected Components
+
+Run these commands to find dependencies:
+
+```bash
+# Find all references to a function/class/variable
+grep -r "function_name" data_canary/ tests/ --include="*.py"
+
+# Find imports of a specific module
+grep -r "from module import" data_canary/ --include="*.py"
+
+# Check for related tests
+grep -r "def test_function_name" tests/ --include="*.py"
+```
+
+### Step 2: Create Impact Map
+
+Document all components that need updating:
+
+**Example:**
+```
+Change: Update PhysicalColumn.data_type → source_type/target_type
+
+Impacted Files:
+1. data_models.py
+   - PhysicalColumn class definition
+   - __init__ method
+   - schema validation
+
+2. contract_builder.py
+   - build_physical_schema() - line 45, 98
+   - apply_schema_transform() - line 225
+
+3. test_data_models.py
+   - TestPhysicalColumn.test_creation - line 32
+   - TestPhysicalColumn.test_serialization - line 67
+
+Update Order:
+1. Model definition (data_models.py)
+2. Usage in code (contract_builder.py)
+3. Test expectations (test_*.py)
+```
+
+### Step 3: Verify MVP/Phase Completion Criteria
+
+**NEVER declare a phase complete without checking:**
+
+- [ ] All critical blockers resolved
+- [ ] Code complete per project-spec.md
+- [ ] All tests passing (100%)
+- [ ] Documentation updated
+- [ ] Code review completed
+- [ ] CI/CD pipeline passing
+
+**When updating documentation for phase completion:**
+1. Verify actual implementation against project-spec.md
+2. Check for any documented blockers or TODOs
+3. Run full test suite to confirm
+4. Review with stakeholder before declaring complete
+
+### Step 4: Create Execution Plan
+
+**Before writing code, document your approach:**
+
+```
+Task: Add user override feature to schema builder
+
+Implementation Plan:
+1. Update PhysicalColumn model to track user_overrides
+2. Add override parameter to build_physical_schema()
+3. Update apply_schema_transform() to use overrides
+4. Add override UI to app.py (display_review_tab)
+5. Update tests for new override logic
+6. Add integration test for full workflow
+
+Test Strategy:
+- Unit tests: data_models, contract_builder
+- Integration test: Full workflow with overrides
+- UI test: Display and collection of overrides
+
+Risk Assessment:
+- Risk: Breaking existing schema validation
+  Mitigation: Add tests before changing code
+```
+
+### Step 5: Code Structure and Refactoring Prevention
+
+**Document these BEFORE implementation to prevent disorderly code:**
+
+- [ ] **Class responsibilities**: What each class should and should NOT do
+- [ ] **Function signatures**: Clear inputs, outputs, and side effects
+- [ ] **Data flow**: How data moves between components
+- [ ] **Error handling**: What errors are caught and where
+- [ ] **Test coverage**: How each component will be tested
+
+**This prevents code that requires external prompting to refactor.**
+
+**Example of structure planning:**
+```
+Class: PhysicalColumn
+Responsibilities:
+  - Store source → target mapping for columns
+  - Track AI suggestions and user overrides
+  - Validate data types are compatible
+
+Function: build_physical_schema()
+Inputs: columns, naming_report, type_report, user_overrides
+Outputs: List[PhysicalColumn]
+Side effects: None (pure function)
+Error handling: Raises ValueError if columns empty
+
+Data flow:
+  columns → build_physical_schema → PhysicalColumn objects → apply_schema_transform
+
+Test coverage:
+  - Unit: Verify PhysicalColumn creation with various overrides
+  - Integration: Full schema build with AI suggestions
+  - Edge case: Empty columns list, missing reports
+```
+
+**Without this planning, code becomes disorderly and requires refactoring later.**
+
+### Common Failure Patterns to Avoid
+
+❌ **Starting without planning**
+- Don't: Jump into code changes immediately
+- Do: Create impact map and execution plan first
+
+❌ **Updating files in wrong order**
+- Don't: Change tests before implementation
+- Do: Follow logical order: model → usage → tests
+
+❌ **Fixing errors reactively**
+- Don't: Make changes, then fix what breaks
+- Do: Understand all impacts before starting
+
+❌ **Working in isolation**
+- Don't: Change function A without checking related function B
+- Do: Identify and update all related components together
+
+❌ **Creating disorderly code without structure**
+- Don't: Write code organically without defining responsibilities, signatures, data flow
+- Do: Document class responsibilities, function inputs/outputs, data flow, error handling, and testing strategy BEFORE implementation
+- Why: Without structure, code becomes messy and requires external prompting to refactor later
+
+❌ **Running checks prematurely/too frequently**
+- Don't: Run pytest, ruff, mypy, bandit separately after every tiny change
+- Do: Complete all related changes for a logical unit of work, then run ALL checks once before committing
+- Why: Running checks separately burns tokens and interrupts flow. Batch verification is more efficient.
+- Example: Change 5 files → Run all checks once vs. Change 1 file → Check → Change 1 file → Check (5x more expensive)
+
+❌ **Skipping verification**
+- Don't: Assume changes work without testing
+- Do: Verify each component as you update it
 
 ---
 
@@ -22,24 +258,33 @@ Before ANY git commit, verify ALL of these checks pass:
 - [ ] **Dependencies installed**: `uv pip install -e .[dev]` (if requirements changed)
 
 ### 2. Code Quality Verification
-Run these commands in order:
+**Use the automated script (RECOMMENDED):**
 
 ```bash
-# All tests pass (100% required)
-uv run pytest
-
-# Linting passes - no errors
-uv run ruff check .
-
-# Formatting is clean - would not change anything
-uv run ruff format --check .
-
-# Type checking passes
-uv run mypy data_canary/ --config-file pyproject.toml
-
-# Security scan shows no HIGH issues
-uv run bandit -r data_canary
+# Most efficient: Run all checks in a single command
+./scripts/ci-check.sh
 ```
+
+This script runs:
+- pytest (all tests)
+- ruff check (linting)
+- ruff format --check (formatting)
+- mypy (type checking)
+- bandit (security)
+
+**Token savings**: ~60-70% compared to running separately
+
+**Alternative (manual - NOT recommended):**
+```bash
+source .venv/bin/activate && pytest tests/ -v && ruff check . && ruff format --check . && mypy data_canary/ && bandit -r data_canary/
+```
+
+**Why use script:**
+- Token efficient: 1 tool call vs 5-6 separate calls
+- Interruption-free: Stay in development flow
+- Logical grouping: Verify complete unit of work at once
+- Catches all issues: Get full feedback in one pass
+- Can be extended: Add more checks without changing workflow
 
 ### 3. Code Review Checklist
 - [ ] **No duplicate code**: Review `git diff --staged` for redundancy
