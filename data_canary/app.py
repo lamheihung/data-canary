@@ -1,7 +1,7 @@
 import streamlit as st
 import polars as pl
 import pandas as pd
-import io
+from pathlib import Path
 from typing import Optional, Any, Dict, List, Callable
 
 from data_canary.core.basic_profiler import run_basic_checks
@@ -22,38 +22,38 @@ from data_canary.core.contract_builder import (
 from data_canary.core.export import generate_parquet, save_metadata_contract
 
 
-def load_data(uploaded_file) -> Optional[pl.LazyFrame]:
+def load_data(file_path: str) -> Optional[pl.LazyFrame]:
     """Handles file type detection and loading into a Polars LazyFrame.
 
-    Detects file type from the uploaded file extension (CSV or Parquet) and
-    loads it into a Polars LazyFrame for memory-efficient processing.
+    Detects file type from the file path extension (CSV or Parquet) and
+    loads it using Polars LazyFrame API for memory-efficient processing.
 
     Args:
-        uploaded_file: The uploaded file object from Streamlit.
+        file_path: Path to the CSV or Parquet file.
 
     Returns:
-        A Polars LazyFrame containing the uploaded data, or None if loading fails
+        A Polars LazyFrame containing the data, or None if loading fails
         or the file type is unsupported.
     """
     try:
-        file_bytes = io.BytesIO(uploaded_file.read())
+        # Check if file exists
+        if not Path(file_path).exists():
+            st.error(f"File not found: {file_path}")
+            return None
 
-        if uploaded_file.name.endswith(".csv"):
-            # Load as DataFrame then convert to LazyFrame for API consistency
-            df = pl.read_csv(file_bytes)
-            lf = df.lazy()
-        elif uploaded_file.name.endswith(".parquet"):
-            # Load as DataFrame then convert to LazyFrame for API consistency
-            df = pl.read_parquet(file_bytes)
-            lf = df.lazy()
+        if file_path.endswith(".csv"):
+            # Use scan_csv for LazyFrame loading
+            lf = pl.scan_csv(file_path)
+        elif file_path.endswith(".parquet"):
+            # Use scan_parquet for LazyFrame loading
+            lf = pl.scan_parquet(file_path)
         else:
-            st.error("Unsupported file type. Please upload a CSV or Parquet file.")
+            st.error("Unsupported file type. Please provide a CSV or Parquet file path.")
             return None
 
         return lf
     except Exception as e:
-        st.error(f"Error loading or processing file: {e}")
-
+        st.error(f"Error loading or processing file {file_path}: {e}")
         return None
 
 
@@ -385,6 +385,7 @@ def handle_approval(
     naming_report: NamingCheckReport,
     type_report: TypeCheckReport,
     output_dir: str,
+    source_path: str,
 ) -> None:
     """Callback for when user approves changes and wants to generate outputs.
 
@@ -396,6 +397,7 @@ def handle_approval(
         naming_report: AI naming suggestions
         type_report: AI type suggestions
         output_dir: Directory path where outputs should be saved
+        source_path: The original file path
     """
     try:
         # Rebuild schema with the NEW overrides from the form
@@ -411,7 +413,7 @@ def handle_approval(
         contract = create_metadata_contract(
             table_name=table_name,
             version="1.0.0",
-            source_path="uploaded_file",
+            source_path=source_path,
             target_path=f"{output_dir}/{table_name}.parquet",
             physical_schema=final_physical_schema,
             statistical_profile={
@@ -486,19 +488,24 @@ def handle_start_analysis(lf: pl.LazyFrame) -> None:
         st.rerun()
 
 
-def render_upload_sidebar() -> Optional[Any]:
-    """Render file upload sidebar and return uploaded file.
+def render_file_input() -> Optional[str]:
+    """Render file path input sidebar and return file path.
 
-    Creates a Streamlit sidebar file uploader that accepts CSV and Parquet files.
+    Creates a Streamlit sidebar text input for users to enter a CSV or Parquet file path.
 
     Returns:
-        The uploaded file object, or None if no file uploaded.
+        The file path string, or None if no input provided.
     """
-    return st.sidebar.file_uploader(
-        "Upload a CSV or Parquet file",
-        type=["csv", "parquet"],
-        accept_multiple_files=False,
+    st.sidebar.subheader("Data Source")
+    file_path = st.sidebar.text_input(
+        "Enter path to CSV or Parquet file",
+        placeholder="e.g., /path/to/data.csv or /path/to/data.parquet",
+        help="Provide the full path to your CSV or Parquet file",
     )
+
+    if file_path:
+        return file_path.strip()
+    return None
 
 
 def render_data_tab(df: pl.LazyFrame) -> None:
@@ -568,6 +575,7 @@ def render_review_tab(
     profile: Dict[str, Any],
     naming_report: NamingCheckReport,
     type_report: TypeCheckReport,
+    file_path: str,
 ) -> None:
     """Render the Review & Approve tab with human-in-the-loop interface.
 
@@ -596,7 +604,7 @@ def render_review_tab(
         physical_schema=physical_schema,
         current_overrides=user_overrides,
         on_approve=lambda table_name, overrides, output_dir: handle_approval(
-            table_name, overrides, df, profile, naming_report, type_report, output_dir
+            table_name, overrides, df, profile, naming_report, type_report, output_dir, file_path
         ),
         default_output_dir="./output",
     )
@@ -634,17 +642,17 @@ def main():
         )
         return
 
-    # File upload
-    uploaded_file = render_upload_sidebar()
-    if not uploaded_file:
+    # File input
+    file_path = render_file_input()
+    if not file_path:
         return
 
     # Load and validate data
-    df = load_data(uploaded_file)
+    df = load_data(file_path)
     if df is None:
         return
 
-    st.subheader(f"Analyzing: `{uploaded_file.name}`")
+    st.subheader(f"Analyzing: `{Path(file_path).name}`")
     # Get shape by collecting (LazyFrame doesn't have shape attribute)
     df_shape = df.collect(engine="streaming").shape
     st.markdown(f"Shape: **{df_shape[0]} rows**, **{df_shape[1]} columns**")
@@ -680,7 +688,7 @@ def main():
             render_ai_tab(naming_report, type_report)
 
         with tab_review:
-            render_review_tab(df, profile, naming_report, type_report)
+            render_review_tab(df, profile, naming_report, type_report, file_path)
 
 
 if __name__ == "__main__":
