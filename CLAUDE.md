@@ -2,6 +2,26 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## ⚠️ CRITICAL: READ THIS BEFORE ANY WORK
+
+**Before starting ANY development task, you MUST:**
+
+1. Read [docs/development-guide.md#content-caching](./docs/development-guide.md#content-caching) - How to avoid re-reading files
+2. Read [docs/development-guide.md#planning-and-impact-analysis](./docs/development-guide.md#planning-and-impact-analysis)
+3. Create impact map for all affected components
+4. Document execution plan before writing code
+5. Verify you're on a feature branch (NOT main)
+6. Activate virtual environment: `source .venv/bin/activate`
+
+**When verifying code, use the CI check script (see docs/development-guide.md):**
+```bash
+./scripts/ci-check.sh
+```
+
+**Failure to follow this process wastes tokens and creates inefficiencies.**
+
+---
+
 ## Project Overview
 
 Data Canary AI is an AI-powered tool designed for data engineers to bridge the gap between raw data discovery and production-ready ingestion. It automates table design, naming convention enforcement, and data quality monitoring using an "AI-First" approach.
