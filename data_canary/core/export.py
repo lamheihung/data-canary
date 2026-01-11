@@ -14,14 +14,14 @@ import polars as pl
 from data_canary.schemas.data_models import MetadataContract
 
 
-def generate_parquet(df: pl.DataFrame, output_path: Union[str, Path], **parquet_kwargs) -> Path:
-    """Generates a Parquet file from a Polars DataFrame.
+def generate_parquet(lf: pl.LazyFrame, output_path: Union[str, Path], **parquet_kwargs) -> Path:
+    """Generates a Parquet file from a Polars LazyFrame.
 
-    Saves the transformed DataFrame to Parquet format at the specified path.
+    Saves the transformed LazyFrame to Parquet format at the specified path.
     Automatically creates parent directories if they don't exist.
 
     Args:
-        df: The Polars DataFrame to save
+        lf: The Polars LazyFrame to save
         output_path: Path where Parquet file should be saved (e.g., "./output/data.parquet")
         **parquet_kwargs: Additional arguments passed to Polars write_parquet()
 
@@ -29,23 +29,23 @@ def generate_parquet(df: pl.DataFrame, output_path: Union[str, Path], **parquet_
         Path to the generated Parquet file
 
     Raises:
-        ValueError: If DataFrame is empty or None
+        ValueError: If LazyFrame is empty or None
         IOError: If unable to write to the specified path
 
     Example:
         # Basic usage
-        parquet_path = generate_parquet(df, "./output/sales.parquet")
+        parquet_path = generate_parquet(lf, "./output/sales.parquet")
 
         # With compression
         parquet_path = generate_parquet(
-            df,
+            lf,
             "./output/sales.parquet",
             compression="snappy",
             compression_level=12
         )
     """
-    if df is None or df.is_empty():
-        raise ValueError("DataFrame cannot be None or empty")
+    if lf is None or lf.collect(engine="streaming").is_empty():
+        raise ValueError("LazyFrame cannot be None or empty")
 
     # Ensure output path is Path object
     output_path = Path(output_path)
@@ -54,8 +54,8 @@ def generate_parquet(df: pl.DataFrame, output_path: Union[str, Path], **parquet_
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        # Write to Parquet using Polars
-        df.write_parquet(output_path, **parquet_kwargs)
+        # Collect and write to Parquet using Polars with streaming for memory efficiency
+        lf.collect(engine="streaming").write_parquet(output_path, **parquet_kwargs)
     except Exception as e:
         raise IOError(f"Failed to write Parquet file to {output_path}: {e}")
 
@@ -114,7 +114,7 @@ def save_metadata_contract(
 
 
 def generate_outputs(
-    df: pl.DataFrame, contract: MetadataContract, output_prefix: Union[str, Path], **kwargs
+    lf: pl.LazyFrame, contract: MetadataContract, output_prefix: Union[str, Path], **kwargs
 ) -> Dict[str, Path]:
     """Generates all output files (Parquet and metadata contract) in a single call.
 
@@ -122,7 +122,7 @@ def generate_outputs(
     using a consistent output prefix. Automatically handles file naming.
 
     Args:
-        df: The transformed DataFrame to save as Parquet
+        lf: The transformed LazyFrame to save as Parquet
         contract: The MetadataContract to save as JSON
         output_prefix: Base path for output files (e.g., "./output/sales_data")
                       Will generate:
@@ -138,11 +138,11 @@ def generate_outputs(
         }
 
     Raises:
-        ValueError: If df or contract is None/invalid
+        ValueError: If lf or contract is None/invalid
         IOError: If unable to write to output paths
 
     Example:
-        outputs = generate_outputs(df, contract, "./output/sales_data")
+        outputs = generate_outputs(lf, contract, "./output/sales_data")
         print(f"Parquet: {outputs['parquet']}")
         print(f"Metadata: {outputs['metadata']}")
 
@@ -150,8 +150,8 @@ def generate_outputs(
         # - ./output/sales_data.parquet
         # - ./output/sales_data_metadata.json
     """
-    if df is None or contract is None:
-        raise ValueError("DataFrame and contract cannot be None")
+    if lf is None or contract is None:
+        raise ValueError("LazyFrame and contract cannot be None")
 
     # Ensure prefix is Path
     output_prefix = Path(output_prefix)
@@ -161,7 +161,7 @@ def generate_outputs(
     metadata_path = output_prefix.parent / f"{output_prefix.name}_metadata.json"
 
     # Generate Parquet file
-    parquet_result = generate_parquet(df, parquet_path, **kwargs.get("parquet_kwargs", {}))
+    parquet_result = generate_parquet(lf, parquet_path, **kwargs.get("parquet_kwargs", {}))
 
     # Generate metadata contract
     metadata_result = save_metadata_contract(

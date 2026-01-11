@@ -22,31 +22,35 @@ from data_canary.core.contract_builder import (
 from data_canary.core.export import generate_parquet, save_metadata_contract
 
 
-def load_data(uploaded_file) -> Optional[pl.DataFrame]:
-    """Handles file type detection and loading into a Polars DataFrame.
+def load_data(uploaded_file) -> Optional[pl.LazyFrame]:
+    """Handles file type detection and loading into a Polars LazyFrame.
 
     Detects file type from the uploaded file extension (CSV or Parquet) and
-    loads it into a Polars DataFrame.
+    loads it into a Polars LazyFrame for memory-efficient processing.
 
     Args:
         uploaded_file: The uploaded file object from Streamlit.
 
     Returns:
-        A Polars DataFrame containing the uploaded data, or None if loading fails
+        A Polars LazyFrame containing the uploaded data, or None if loading fails
         or the file type is unsupported.
     """
     try:
         file_bytes = io.BytesIO(uploaded_file.read())
 
         if uploaded_file.name.endswith(".csv"):
+            # Load as DataFrame then convert to LazyFrame for API consistency
             df = pl.read_csv(file_bytes)
+            lf = df.lazy()
         elif uploaded_file.name.endswith(".parquet"):
+            # Load as DataFrame then convert to LazyFrame for API consistency
             df = pl.read_parquet(file_bytes)
+            lf = df.lazy()
         else:
             st.error("Unsupported file type. Please upload a CSV or Parquet file.")
             return None
 
-        return df
+        return lf
     except Exception as e:
         st.error(f"Error loading or processing file: {e}")
 
@@ -376,7 +380,7 @@ def display_success_screen(
 def handle_approval(
     table_name: str,
     user_overrides: Dict[str, Dict[str, str]],
-    df: pl.DataFrame,
+    df: pl.LazyFrame,
     profile: Dict[str, Any],
     naming_report: NamingCheckReport,
     type_report: TypeCheckReport,
@@ -387,7 +391,7 @@ def handle_approval(
     Args:
         table_name: The table name from user input
         user_overrides: Dictionary of NEW user overrides from the form
-        df: The DataFrame to transform
+        df: The LazyFrame to transform
         profile: Statistical profile of the data
         naming_report: AI naming suggestions
         type_report: AI type suggestions
@@ -452,22 +456,22 @@ def handle_approval(
         st.error(f"Error generating outputs: {str(e)}")
 
 
-def handle_start_analysis(df: pl.DataFrame) -> None:
+def handle_start_analysis(lf: pl.LazyFrame) -> None:
     """Run profiling and LLM analysis, store results in session state.
 
     Performs basic data profiling checks, then runs AI-powered naming convention
     and type optimization checks, storing all results in Streamlit session state.
 
     Args:
-        df: The DataFrame to analyze.
+        lf: The LazyFrame to analyze.
 
     Returns:
         None
     """
     with st.spinner("Running basic profiling checks..."):
-        profile = run_basic_checks(df)
+        profile = run_basic_checks(lf)
         st.session_state["profile"] = profile
-        st.session_state["df"] = df
+        st.session_state["df"] = lf
 
     with st.spinner("Running AI checks... This may take a moment."):
         naming_report = run_llm_naming_check(list(profile["schema"].keys()))
@@ -497,19 +501,20 @@ def render_upload_sidebar() -> Optional[Any]:
     )
 
 
-def render_data_tab(df: pl.DataFrame) -> None:
+def render_data_tab(df: pl.LazyFrame) -> None:
     """Render the Raw Data Sample tab.
 
     Displays the first 5 rows of the DataFrame in the Streamlit UI.
 
     Args:
-        df: The DataFrame to display.
+        df: The LazyFrame to display.
 
     Returns:
         None
     """
     st.markdown("### First 5 Rows of Data")
-    st.dataframe(df.head().to_pandas(), use_container_width=True)
+    # Collect LazyFrame to DataFrame for display
+    st.dataframe(df.collect(engine="streaming").head().to_pandas(), use_container_width=True)
 
 
 def render_profile_tab(profile: Dict[str, Any]) -> None:
@@ -559,7 +564,7 @@ def render_ai_tab(naming_report: NamingCheckReport, type_report: TypeCheckReport
 
 
 def render_review_tab(
-    df: pl.DataFrame,
+    df: pl.LazyFrame,
     profile: Dict[str, Any],
     naming_report: NamingCheckReport,
     type_report: TypeCheckReport,
@@ -574,7 +579,7 @@ def render_review_tab(
     - Approve or reject changes
 
     Args:
-        df: The DataFrame being analyzed
+        df: The LazyFrame being analyzed
         profile: Statistical profile from basic checks
         naming_report: AI naming suggestions
         type_report: AI type suggestions
@@ -640,7 +645,9 @@ def main():
         return
 
     st.subheader(f"Analyzing: `{uploaded_file.name}`")
-    st.markdown(f"Shape: **{df.shape[0]} rows**, **{df.shape[1]} columns**")
+    # Get shape by collecting (LazyFrame doesn't have shape attribute)
+    df_shape = df.collect(engine="streaming").shape
+    st.markdown(f"Shape: **{df_shape[0]} rows**, **{df_shape[1]} columns**")
 
     # Analysis button
     st.markdown("---")

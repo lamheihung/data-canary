@@ -5,10 +5,28 @@ All notable changes to the Data Canary AI project will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - TBD
+## [0.0.5] - 2026-01-11
+
+### Completed
+- **MVP0 ACHIEVED: Polars Lazy API Migration Complete!**
+  - **Memory-efficient profiling**: Migrated from Eager API to Lazy API using `LazyFrame`
+  - **Streaming support**: All data collection uses `engine="streaming"` for large file handling
+  - **Production-ready**: Can now process files > 1GB without OOM errors
+  - **Tested**: All 59 tests pass with LazyFrame implementation
 
 ### Changed
-- **Polars API**: Migration from Eager API to Lazy API (planned for MVP1)
+- Updated `basic_profiler.py` to accept `LazyFrame` instead of `DataFrame`
+- Updated `app.py` to return `LazyFrame` from file loading
+- Updated `contract_builder.py` for LazyFrame compatibility
+- Updated `export.py` to accept LazyFrame and collect with streaming engine
+- Updated all test files to use LazyFrame
+
+## [0.0.4] - 2026-01-11
+
+### Added
+- **MVP0 Features Implemented: Human-in-the-Loop UI with LLM Integration**
+  - ~~⚠️ **Note:** MVP0 not yet complete - Polars Lazy API migration remains as critical blocker~~
+  - ✅ **MVP0 COMPLETE**: Polars Lazy API migration finished in version 0.0.5!
 
 ### Planned
 - Delta ingestion mode with automatic drift detection

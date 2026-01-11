@@ -186,16 +186,16 @@ def _get_polars_dtype(dtype_str: str):
 
 
 def apply_schema_transform(
-    df: pl.DataFrame, physical_schema: List[PhysicalColumn]
-) -> Tuple[pl.DataFrame, List[Dict[str, Any]]]:
-    """Applies the physical schema to transform the DataFrame.
+    df: pl.LazyFrame, physical_schema: List[PhysicalColumn]
+) -> Tuple[pl.LazyFrame, List[Dict[str, Any]]]:
+    """Applies the physical schema to transform the LazyFrame.
 
     Performs two transformations:
     1. Renames columns to target names from physical schema
     2. Casts columns to target data types when specified
 
     Args:
-        df: The original Polars DataFrame
+        df: The original Polars LazyFrame
         physical_schema: List of PhysicalColumn definitions with target names/types
 
     Returns:
@@ -210,8 +210,12 @@ def apply_schema_transform(
         # transformed_df has renamed and type-cast columns
         # log contains details of changes applied
     """
-    if df is None or df.is_empty():
-        raise ValueError("DataFrame cannot be None or empty")
+    if df is None:
+        raise ValueError("LazyFrame cannot be None")
+
+    # Check if LazyFrame is empty by collecting
+    if df.collect(engine="streaming").is_empty():
+        raise ValueError("LazyFrame cannot be empty")
 
     if not physical_schema:
         raise ValueError("Physical schema cannot be empty")
