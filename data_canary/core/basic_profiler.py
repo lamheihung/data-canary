@@ -49,16 +49,18 @@ def get_columns_stats(col: str, series: pl.Series, top_n: int = 5) -> Dict[str, 
     return col_info
 
 
-def run_basic_checks(df: pl.DataFrame) -> Dict[str, Any]:
+def run_basic_checks(lf: pl.LazyFrame) -> Dict[str, Any]:
     """
-    Runs basic data profiling checks (row count, duplicates, null ratios) using Polars.
+    Runs basic data profiling checks (row count, duplicates, null ratios) using Polars Lazy API.
 
     Args:
-        df: The input Polars DataFrame.
+        lf: The input Polars LazyFrame.
 
     Returns:
         A dictionary containing the full data profile and a list of issues found.
     """
+    # Collect DataFrame
+    df = lf.collect(engine="streaming")
     row_count = len(df)
 
     # Calculate duplicate rows

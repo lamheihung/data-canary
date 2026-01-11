@@ -29,16 +29,16 @@ class TestGenerateParquet:
 
     def test_generate_parquet_basic(self):
         """Test basic Parquet file generation."""
-        df = pl.DataFrame(
+        lf = pl.DataFrame(
             {
                 "user_id": [1, 2, 3],
                 "amount": [10.5, 20.3, 15.7],
             }
-        )
+        ).lazy()
 
         with tempfile.TemporaryDirectory() as tmpdir:
             output_path = Path(tmpdir) / "test.parquet"
-            result_path = generate_parquet(df, output_path)
+            result_path = generate_parquet(lf, output_path)
 
             # Check file was created
             assert result_path.exists()
@@ -52,12 +52,12 @@ class TestGenerateParquet:
 
     def test_generate_parquet_creates_directories(self):
         """Test that directories are created if they don't exist."""
-        df = pl.DataFrame({"col": [1, 2, 3]})
+        lf = pl.DataFrame({"col": [1, 2, 3]}).lazy()
 
         with tempfile.TemporaryDirectory() as tmpdir:
             # Path with nested directories that don't exist
             output_path = Path(tmpdir) / "subdir1" / "subdir2" / "test.parquet"
-            result_path = generate_parquet(df, output_path)
+            result_path = generate_parquet(lf, output_path)
 
             # Check directories were created and file exists
             assert result_path.exists()
@@ -65,36 +65,36 @@ class TestGenerateParquet:
 
     def test_generate_parquet_with_compression(self):
         """Test Parquet generation with compression."""
-        df = pl.DataFrame({"data": list(range(1000))})  # Larger dataset
+        lf = pl.DataFrame({"data": list(range(1000))}).lazy()  # Larger dataset
 
         with tempfile.TemporaryDirectory() as tmpdir:
             # Without compression
             path1 = Path(tmpdir) / "uncompressed.parquet"
-            generate_parquet(df, path1)
+            generate_parquet(lf, path1)
             _ = path1.stat().st_size  # Just verify file was created
 
             # With compression
             path2 = Path(tmpdir) / "compressed.parquet"
-            generate_parquet(df, path2, compression="snappy")
+            generate_parquet(lf, path2, compression="snappy")
             _ = path2.stat().st_size  # Just verify file was created
 
             # Compressed should be smaller or similar (for some data patterns)
             assert path2.exists()
 
     def test_generate_parquet_empty_df_error(self):
-        """Test error handling for empty DataFrame."""
+        """Test error handling for empty LazyFrame."""
         with tempfile.TemporaryDirectory() as tmpdir:
             output_path = Path(tmpdir) / "test.parquet"
 
-            with pytest.raises(ValueError, match="DataFrame cannot be None or empty"):
-                generate_parquet(pl.DataFrame({}), output_path)
+            with pytest.raises(ValueError, match="LazyFrame cannot be None or empty"):
+                generate_parquet(pl.DataFrame({}).lazy(), output_path)
 
     def test_generate_parquet_none_df_error(self):
-        """Test error handling for None DataFrame."""
+        """Test error handling for None LazyFrame."""
         with tempfile.TemporaryDirectory() as tmpdir:
             output_path = Path(tmpdir) / "test.parquet"
 
-            with pytest.raises(ValueError, match="DataFrame cannot be None or empty"):
+            with pytest.raises(ValueError, match="LazyFrame cannot be None or empty"):
                 generate_parquet(None, output_path)
 
 
@@ -185,7 +185,7 @@ class TestGenerateOutputs:
 
     def test_generate_outputs_basic(self):
         """Test generating both Parquet and metadata together."""
-        df = pl.DataFrame({"col": [1, 2, 3]})
+        lf = pl.DataFrame({"col": [1, 2, 3]}).lazy()
 
         contract = MetadataContract(
             identity={"table_name": "test"},
@@ -195,7 +195,7 @@ class TestGenerateOutputs:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             output_prefix = Path(tmpdir) / "output"
-            result = generate_outputs(df, contract, output_prefix)
+            result = generate_outputs(lf, contract, output_prefix)
 
             # Check both files were created
             assert "parquet" in result
@@ -209,14 +209,14 @@ class TestGenerateOutputs:
 
     def test_generate_outputs_nested_directories(self):
         """Test output generation with nested directories."""
-        df = pl.DataFrame({"col": [1]})
+        lf = pl.DataFrame({"col": [1]}).lazy()
         contract = MetadataContract(
             identity={"table_name": "test"}, physical_schema=[], statistical_profile={}
         )
 
         with tempfile.TemporaryDirectory() as tmpdir:
             output_prefix = Path(tmpdir) / "processed" / "2025" / "01" / "sales_data"
-            result = generate_outputs(df, contract, output_prefix)
+            result = generate_outputs(lf, contract, output_prefix)
 
             # Check files were created in nested structure
             assert result["parquet"].exists()
@@ -225,7 +225,7 @@ class TestGenerateOutputs:
 
     def test_generate_outputs_kwargs_passed(self):
         """Test that kwargs are passed to underlying functions."""
-        df = pl.DataFrame({"col": list(range(100))})  # Larger dataset
+        lf = pl.DataFrame({"col": list(range(100))}).lazy()  # Larger dataset
         contract = MetadataContract(
             identity={"table_name": "test"}, physical_schema=[], statistical_profile={}
         )
@@ -233,7 +233,7 @@ class TestGenerateOutputs:
         with tempfile.TemporaryDirectory() as tmpdir:
             output_prefix = Path(tmpdir) / "test"
             result = generate_outputs(
-                df,
+                lf,
                 contract,
                 output_prefix,
                 parquet_kwargs={"compression": "snappy"},
@@ -243,7 +243,7 @@ class TestGenerateOutputs:
             assert result["parquet"].exists()
 
     def test_generate_outputs_none_df_error(self):
-        """Test error handling for None DataFrame."""
+        """Test error handling for None LazyFrame."""
         contract = MetadataContract(
             identity={"table_name": "test"}, physical_schema=[], statistical_profile={}
         )
@@ -251,7 +251,7 @@ class TestGenerateOutputs:
         with tempfile.TemporaryDirectory() as tmpdir:
             output_prefix = Path(tmpdir) / "test"
 
-            with pytest.raises(ValueError, match="DataFrame and contract cannot be None"):
+            with pytest.raises(ValueError, match="LazyFrame and contract cannot be None"):
                 generate_outputs(None, contract, output_prefix)
 
     def test_generate_outputs_none_contract_error(self):
@@ -259,8 +259,8 @@ class TestGenerateOutputs:
         with tempfile.TemporaryDirectory() as tmpdir:
             output_prefix = Path(tmpdir) / "test"
 
-            with pytest.raises(ValueError, match="DataFrame and contract cannot be None"):
-                generate_outputs(pl.DataFrame({"col": [1]}), None, output_prefix)
+            with pytest.raises(ValueError, match="LazyFrame and contract cannot be None"):
+                generate_outputs(pl.DataFrame({"col": [1]}).lazy(), None, output_prefix)
 
 
 class TestLoadMetadataContract:

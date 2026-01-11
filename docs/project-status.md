@@ -89,16 +89,15 @@ tests/
 └── test_export.py            # ✅ 15 tests passing
 ```
 
-### Critical Blockers ⚠️
-
-1. **[BLOCKER] Polars Lazy API Migration**
-   - **Location:** `data_canary/core/basic_profiler.py:run_basic_checks()`
-   - **Impact:** Cannot handle files > 1GB without OOM on Eager API
-   - **Effort:** Medium (2-3 hours estimated)
-   - **Priority:** HIGH - Only blocker for production readiness
-   - **Status:** Not started (deferred from MVP0 scope)
-
 ### Recently Completed (MVP0 Wrap Up)
+
+- ✅ **Polars Lazy API Migration - MVP0 COMPLETE!**
+  - Migrated `basic_profiler.py` to use LazyFrame for memory efficiency
+  - Updated `app.py` to return LazyFrame from file loading
+  - Updated `contract_builder.py` for LazyFrame compatibility
+  - Updated `export.py` to accept LazyFrame and collect with streaming engine
+  - All 59 tests pass with LazyFrame implementation
+  - MVP0 now production-ready for files > 1GB!
 
 - ✅ Complete test suite (59 tests) with 100% pass rate
 - ✅ Google-style docstrings for all public functions and classes

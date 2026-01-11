@@ -196,7 +196,7 @@ class TestApplySchemaTransform:
 
     def test_apply_schema_transform_rename_only(self):
         """Test applying only column renames."""
-        df = pl.DataFrame(
+        lf = pl.DataFrame(
             {
                 "User ID": [1, 2, 3],
                 "Sale Date": ["2025-01-01", "2025-01-02", "2025-01-03"],
@@ -222,7 +222,8 @@ class TestApplySchemaTransform:
             ),
         ]
 
-        transformed_df, log = apply_schema_transform(df, physical_schema)
+        result_lf, log = apply_schema_transform(lf.lazy(), physical_schema)
+        transformed_df = result_lf.collect(streaming=True)
 
         # Check columns were renamed
         assert "user_id" in transformed_df.columns
@@ -239,7 +240,7 @@ class TestApplySchemaTransform:
 
     def test_apply_schema_transform_type_cast(self):
         """Test applying type casts to columns."""
-        df = pl.DataFrame(
+        lf = pl.DataFrame(
             {
                 "user_id": ["1", "2", "3"],  # String column
                 "amount": ["10.5", "20.3", "15.7"],  # String amounts
@@ -265,7 +266,8 @@ class TestApplySchemaTransform:
             ),
         ]
 
-        transformed_df, log = apply_schema_transform(df, physical_schema)
+        result_lf, log = apply_schema_transform(lf.lazy(), physical_schema)
+        transformed_df = result_lf.collect(streaming=True)
 
         # Check types were cast
         assert str(transformed_df.schema["user_id"]) == "Int64"
@@ -277,7 +279,7 @@ class TestApplySchemaTransform:
 
     def test_apply_schema_transform_combined(self):
         """Test applying both renames and type casts."""
-        df = pl.DataFrame(
+        lf = pl.DataFrame(
             {
                 "User ID": ["100", "200", "300"],
                 "RevenueUSD": ["999.99", "888.88", "777.77"],
@@ -303,7 +305,8 @@ class TestApplySchemaTransform:
             ),
         ]
 
-        transformed_df, log = apply_schema_transform(df, physical_schema)
+        result_lf, log = apply_schema_transform(lf.lazy(), physical_schema)
+        transformed_df = result_lf.collect(streaming=True)
 
         # Check final state
         assert transformed_df.columns == ["user_id", "revenue_usd"]
@@ -313,20 +316,20 @@ class TestApplySchemaTransform:
         assert transformed_df["revenue_usd"][0] == 999.99
 
     def test_apply_schema_transform_empty_df_error(self):
-        """Test error handling for empty DataFrame."""
-        df = pl.DataFrame({})  # Empty DataFrame
+        """Test error handling for empty LazyFrame."""
+        lf = pl.DataFrame({})  # Empty LazyFrame
 
-        with pytest.raises(ValueError, match="DataFrame cannot be None or empty"):
-            apply_schema_transform(df, [])
+        with pytest.raises(ValueError, match="LazyFrame cannot be empty"):
+            apply_schema_transform(lf.lazy(), [])
 
     def test_apply_schema_transform_none_df_error(self):
-        """Test error handling for None DataFrame."""
-        with pytest.raises(ValueError, match="DataFrame cannot be None or empty"):
+        """Test error handling for None LazyFrame."""
+        with pytest.raises(ValueError, match="LazyFrame cannot be None"):
             apply_schema_transform(None, [])
 
     def test_apply_schema_transform_missing_column(self):
-        """Test handling when physical schema column not in DataFrame."""
-        df = pl.DataFrame({"col_a": [1, 2, 3]})  # col_b is missing
+        """Test handling when physical schema column not in LazyFrame."""
+        lf = pl.DataFrame({"col_a": [1, 2, 3]})  # col_b is missing
 
         physical_schema = [
             PhysicalColumn(
@@ -347,7 +350,8 @@ class TestApplySchemaTransform:
             ),
         ]
 
-        transformed_df, log = apply_schema_transform(df, physical_schema)
+        result_lf, log = apply_schema_transform(lf.lazy(), physical_schema)
+        transformed_df = result_lf.collect(streaming=True)
 
         # Check that existing column still transformed
         assert "new_a" in transformed_df.columns
@@ -694,7 +698,8 @@ class TestIntegration:
         assert revenue_col.target_type == "Decimal(12,4)"  # User wins
 
         # Apply schema to transform DataFrame
-        transformed_df, transform_log = apply_schema_transform(df, physical_schema)
+        result_lf, transform_log = apply_schema_transform(df.lazy(), physical_schema)
+        transformed_df = result_lf.collect(streaming=True)
 
         # Verify transformations applied
         assert "customer_id" in transformed_df.columns  # Renamed
