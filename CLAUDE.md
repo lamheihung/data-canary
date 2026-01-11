@@ -22,6 +22,45 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ---
 
+## Human-AI Collaboration Protocol
+
+**During multi-step development tasks, follow these guidelines:**
+
+### **I will:**
+- [ ] Provide a plan with estimated steps/commands before starting work
+- [ ] Give progress updates every 3-5 minutes during execution
+- [ ] Explain unusual command sequences if they might seem concerning
+- [ ] Ask for confirmation before destructive operations (deletes, overwrites, branch deletions)
+- [ ] Create check-in points after completing logical units of work
+
+### **You should:**
+- [ ] Let me complete logical units of work (don't interrupt mid-step)
+- [ ] Ask questions if you're concerned about direction rather than immediately stopping me
+- [ ] Only interrupt for clear emergencies (infinite loops, wrong files, taking >10x expected time)
+- [ ] Review results after completion rather than micro-managing the process
+
+### **Emergency stop criteria:**
+- ✅ Clear infinite loops (same command repeating)
+- ✅ Modifying production systems or production data
+- ✅ Wrong files being modified (completely different area than planned)
+- ✅ Commands taking >10x expected time
+- ✅ About to commit secrets, credentials, or sensitive data
+
+### **Better alternatives to stopping immediately:**
+
+**Instead of:** "Stop! What are you doing?"
+**Say:** "What's the current step? I'm seeing many commands and want to understand the plan"
+
+**Instead of:** Interrupting mid-command
+**Say:** "Before you run that command, can you explain what it does?"
+
+**Instead of:** Stopping without context
+**Say:** "I think this might be the wrong approach. Let me explain why..."
+
+**Key principle:** Let me complete logical units, then review the results together.
+
+---
+
 ## Project Overview
 
 Data Canary AI is an AI-powered tool designed for data engineers to bridge the gap between raw data discovery and production-ready ingestion. It automates table design, naming convention enforcement, and data quality monitoring using an "AI-First" approach.
