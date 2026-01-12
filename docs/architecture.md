@@ -1,6 +1,5 @@
 # Data Canary AI - Architecture Documentation
 
-**Version:** MVP0 Prototype
 **Last Updated:** 2026-01-09
 **Status:** Active Development
 
@@ -26,13 +25,13 @@ Data Canary AI is an AI-powered data engineering tool that automates schema desi
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                        User Interface Layer                         │
-│                      (Streamlit - data_canary/app.py)                │
+│                      (Streamlit - data_canary/app.py)               │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │
                                ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │                     Application Orchestration                       │
-│                  (Main Controller - Streamlit Events)                │
+│                  (Main Controller - Streamlit Events)               │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │
                                ▼
@@ -40,20 +39,20 @@ Data Canary AI is an AI-powered data engineering tool that automates schema desi
         │                      │                      │
         ▼                      ▼                      ▼
 ┌─────────────┐      ┌─────────────┐      ┌──────────────┐
-│  Data       │      │  Profiling  │      │  AI/LLM       │
-│  Ingestion  │      │  Engine     │      │  Analysis     │
-│             │      │             │      │               │
-│ - CSV       │      │ - Polars    │      │ - OpenAI API  │
-│ - Parquet   │      │ - Lazy API  │      │ - Structured  │
-│             │      │ - Statistics│      │   Outputs     │
+│  Data       │      │  Profiling  │      │  AI/LLM      │
+│  Ingestion  │      │  Engine     │      │  Analysis    │
+│             │      │             │      │              │
+│ - CSV       │      │ - Polars    │      │ - OpenAI API │
+│ - Parquet   │      │ - Lazy API  │      │ - Structured │
+│             │      │ - Statistics│      │   Outputs    │
 └─────────────┘      └─────────────┘      └──────────────┘
         │                      │                      │
         └──────────────────────┼──────────────────────┘
                                │
                                ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                      Data Storage & Contracts                        │
-│               (Parquet + JSON Metadata - "The Contract")             │
+│                      Data Storage & Contracts                       │
+│               (Parquet + JSON Metadata - "The Contract")            │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -66,16 +65,10 @@ Data Canary AI is an AI-powered data engineering tool that automates schema desi
 - File upload handling (CSV, Parquet)
 - Data preview and statistics display
 - AI suggestion presentation
-- Human override interface (future MVP0)
-- Export/approval workflow (future MVP0)
+- Human override interface
+- Export/approval workflow
 
-**Technology:** Streamlit (rapid prototyping, ideal for data tools)
-
-**Design Decisions:**
-- Chose Streamlit over Dash/Gradio for faster MVP development
-- Tabbed interface separates concerns: Raw Data, Profile, AI Governance
-
-#### Data Ingestion Layer
+#### Data Ingestion Layer (`data_canary/app.py`)
 **Purpose:** Handle file I/O and data loading into Polars
 
 **Key Responsibilities:**
@@ -83,8 +76,6 @@ Data Canary AI is an AI-powered data engineering tool that automates schema desi
 - Stream large files without memory exhaustion
 - Convert to Polars LazyFrame for consistent processing
 - Handle encoding and format variations
-
-**Location:** `data_canary/app.py:load_data()` (currently in UI layer, should be extracted)
 
 **Future Improvements:**
 - Extract to `data_canary/io/` module
@@ -101,39 +92,24 @@ Data Canary AI is an AI-powered data engineering tool that automates schema desi
 - Identify duplicate rows
 - Extract data type information
 
-**Design Pattern:** Pure functions, deterministic
-
-**Critical Design Decision:**
-```python
-# Uses Polars Lazy API for memory efficiency
-df = pl.scan_csv(file)  # Not loaded into memory
-profile = run_basic_checks(df)  # Streams data, constant memory usage
-```
-
-**Why Polars over Pandas:**
-- **Performance:** 5-10x faster for analytical queries
-- **Memory:** Lazy evaluation prevents OOM errors on large files
-- **Type Safety:** Strict schema enforcement
-- **API Consistency:** Unified API for local and cloud data
-
-#### 2.2.4 LLM Integration Layer (`data_canary/llm/`)
+#### LLM Integration Layer (`data_canary/llm/`)
 **Purpose:** Provide AI-powered semantic analysis
 
 **Architecture:**
 ```
 ┌─────────────────────────────────────────────────┐
-│          LLM Integration Pipeline                │
+│          LLM Integration Pipeline               │
 ├─────────────────────────────────────────────────┤
-│ 1. Prompt Construction                           │
+│ 1. Prompt Construction                          │
 │    - Persona (System message)                   │
 │    - Schema enforcement (System message)        │
 │    - User content (Data + instructions)         │
-│                                                  │
-│ 2. API Call                                      │
+│                                                 │
+│ 2. API Call                                     │
 │    - OpenAI-compatible endpoint                 │
 │    - JSON mode with structured output           │
-│                                                  │
-│ 3. Response Validation                           │
+│                                                 │
+│ 3. Response Validation                          │
 │    - Pydantic model validation                  │
 │    - Error handling and retry logic             │
 └─────────────────────────────────────────────────┘
@@ -1212,8 +1188,9 @@ paths:
 
 This architecture document focuses on system design and technical decisions. For related guidance, see:
 
-- [docs/development-guide.md](development-guide.md) - Development workflows, code quality standards, troubleshooting, and contributing guidelines
-- [docs/decision-records.md](decision-records.md) - Detailed architectural decision records (ADRs) including trade-off analysis
+- [Development Guide](./development-guide.md) - Development workflows, code quality standards, and contributing guidelines
+- [Decision Records](./refer/decision-records.md) - Detailed ADRs with trade-off analysis
+- [Project Overview](./project-overview.md) - Product vision and business context
 
 ---
 

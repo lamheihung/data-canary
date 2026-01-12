@@ -6,19 +6,49 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Before starting ANY development task, you MUST:**
 
-1. Read [docs/development-guide.md#content-caching](./docs/development-guide.md#content-caching) - How to avoid re-reading files
-2. Read [docs/development-guide.md#planning-and-impact-analysis](./docs/development-guide.md#planning-and-impact-analysis)
-3. Create impact map for all affected components
-4. Document execution plan before writing code
-5. Verify you're on a feature branch (NOT main)
-6. Activate virtual environment: `source .venv/bin/activate`
+1. **Read [docs/development-guide.md#planning-and-impact-analysis](./docs/development-guide.md#planning-and-impact-analysis)** - Create impact map for all affected components
+2. **Read [docs/development-guide.md#content-caching](./docs/development-guide.md#content-caching)** - How to avoid re-reading files unnecessarily
+3. **Use `/start` command** for any task expected to take > 30 minutes
+4. **Select appropriate agents** (see [docs/agent-guide.md](./docs/agent-guide.md#activation-checklist-mandatory))
+5. **Document execution plan** before writing code
+6. **Verify you're on a feature branch** (NOT main)
+7. **Activate virtual environment**: `source .venv/bin/activate`
 
 **When verifying code, use the CI check script (see docs/development-guide.md):**
 ```bash
 ./scripts/ci-check.sh
 ```
 
+**Key Commands:**
+```bash
+# For complex tasks (MANDATORY for >30 min tasks):
+/start "Your feature description here"
+
+# For commits (use instead of git commit):
+/commit
+
+# For testing:
+/test-runner
+
+# For comprehensive review:
+/workflows:review
+```
+
 **Failure to follow this process wastes tokens and creates inefficiencies.**
+
+---
+
+## Three-Tier Permission Model
+
+**For development tasks, we use the Three-Tier Permission Model:**
+
+- **GREEN:** I work autonomously on implementation/reporting
+- **YELLOW:** I report before/after on complex tasks (report but proceed)
+- **RED:** I wait for explicit approval (deploy, architecture, breaking changes)
+
+**See: [docs/permission-model.md](./docs/permission-model.md) for full details**
+
+**Default assumption:** Everything is GREEN unless I mark it YELLOW or ask RED.
 
 ---
 
@@ -61,15 +91,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ---
 
-## Project Overview
-
-Data Canary AI is an AI-powered tool designed for data engineers to bridge the gap between raw data discovery and production-ready ingestion. It automates table design, naming convention enforcement, and data quality monitoring using an "AI-First" approach.
-
-**Core Problems Solved:**
-- Manual Discovery: Engineers waste time running df.describe() and manually mapping CSV headers to database types
-- Silent Data Drift: Ingestion pipelines fail or store low-quality data due to undetected schema changes or statistical shifts
-- Inconsistent Naming: Lack of enforcement leads to "data swamps" with messy, unstandardized column names
-
 ## Repository Structure
 
 ```
@@ -89,13 +110,16 @@ data_canary/
     └── data_models.py               # Pydantic models for structured LLM outputs (contracts, reports)
 
 docs/
-├── project-spec.md                  # Full requirements and workflow definition
-├── architecture.md                  # System design, patterns, and technical decisions
-├── decision-records.md              # Architectural decision records (ADRs)
-├── development-guide.md             # Development workflows, troubleshooting, contributing
-├── agent-usage-guide.md             # Agent selection and tool usage logic
-├── project-status.md                # Current phase, blockers, next steps
-└── changelog.md                     # Version history and release notes
+├── QUICKSTART.md                  # Get running in 5 minutes with sample data
+├── project-overview.md            # Product overview and roadmap
+├── architecture.md                # System design and technical decisions
+├── development-guide.md           # Development workflows and workflows
+├── permission-model.md            # Three-tier permission model
+├── troubleshooting.md             # Common issues and solutions
+├── changelog.md                   # Version history and release notes
+└── refer/                         # Detailed reference documents
+    ├── decision-records.md        # Architectural decisions (ADRs)
+    └── project-status.md          # Current phase, blockers, next steps
 
 tests/
 ├── test_contract_builder.py         # Tests for contract builder logic
@@ -103,68 +127,12 @@ tests/
 └── test_export.py                   # Tests for export functionality
 ```
 
-## Architecture Overview
+**Key directories:**
+- `data_canary/` - Main source code
+- `docs/` - Human-readable documentation
+- `tests/` - Test suite (pytest)
 
-### Module Structure
-```
-data_canary/
-├── app.py                    # Streamlit UI entry point
-├── config.py                 # Environment configuration (OPENAI_API_KEY, OPENAI_BASE_URL, etc.)
-├── core/
-│   └── basic_profiler.py     # Polars-based data profiling (Eager API currently, Lazy API target for MVP0)
-├── llm/
-│   ├── base.py               # Generic OpenAI API wrapper with Pydantic validation
-│   ├── prompts.py            # LLM persona and instruction templates
-│   ├── naming_checking.py    # Column naming convention analysis
-│   └── type_checking.py      # Schema optimization recommendations
-└── schemas/
-    └── data_models.py        # Pydantic models for structured LLM outputs
-```
-
-### Key Design Patterns
-
-1. **LLM-Powered Analysis Pipeline**
-   - `run_structured_llm_check()` in `llm/base.py` provides generic OpenAI-compatible API integration
-   - System message includes both persona and JSON schema enforcement
-   - User prompts contain task instructions + data
-   - All LLM outputs validated against Pydantic schemas from `schemas/data_models.py`
-
-2. **Multi-Stage Data Analysis**
-   - **Stage 1**: `run_basic_checks()` performs Polars analysis (nulls, duplicates, statistics)
-   - **Stage 2**: `run_llm_naming_check()` reviews column names for conventions
-   - **Stage 3**: `run_llm_type_check()` suggests logical types and storage optimizations
-
-3. **Human-in-the-Loop Contract Building**
-   - `build_physical_schema()` creates schema with AI suggestions and user overrides
-   - `apply_schema_transform()` applies renames and type casts to DataFrames
-   - `create_metadata_contract()` generates complete metadata contracts
-   - `validate_contract()` ensures contract correctness before export
-   - Export generates both Parquet files and JSON metadata contracts
-
-4. **Configuration Management**
-   - API keys and model settings read from environment variables
-   - Model configurable via `OPENAI_MODEL_NAME` (defaults to "kimi-k2-thinking")
-   - Base URL configurable via `OPENAI_BASE_URL` for OpenAI-compatible providers
-   - Use `.env` file or shell exports for local development
-
-### Data Flow
-
-1. User uploads CSV/Parquet → `app.py:load_data()`
-2. Polars profiling → `core/basic_profiler.py:run_basic_checks()`
-3. LLM naming review → `llm/naming_checking.py:run_llm_naming_check()`
-4. LLM type optimization → `llm/type_checking.py:run_llm_type_check()`
-5. Human review & overrides → User approves or modifies AI suggestions in Streamlit UI
-6. Contract generation → `core/contract_builder.py:create_metadata_contract()`
-7. Schema transformation → `core/contract_builder.py:apply_schema_transform()`
-8. Export outputs → `core/export.py:generate_parquet()` and `save_metadata_contract()`
-9. Success display → Show file locations and transformation summary
-
-### Critical Dependencies
-
-- **Polars**: Core data processing - use for all statistical calculations (Eager API in prototype, Lazy API target for MVP0)
-- **OpenAI API**: LLM integration (OpenAI-compatible) - ensure `OPENAI_API_KEY` is set
-- **Pydantic v2**: Response validation - models must inherit from `BaseModel`
-- **Streamlit**: Web UI - tabs for data view, profile, and AI reports
+---
 
 ## Environment Variables
 
@@ -174,118 +142,79 @@ export OPENAI_MODEL_NAME="kimi-k2-thinking"  # Optional, defaults to kimi-k2-thi
 export OPENAI_BASE_URL="https://api.moonshot.ai/v1"  # Optional, for OpenAI-compatible providers
 ```
 
+**Security best practices:**
+- Use `.env` file for local development (already in .gitignore)
+- Never commit API keys to version control
+- Set keys via environment variables in production
+
+---
+
 ## Development Principles
 
-- **Lazy First (MVP0):** All data profiling must use Polars Lazy API to handle large-scale data efficiently
-- **Trust but Verify:** The AI suggests; the user decides. Always provide an "Override" path
-- **Traceability:** Never lose mapping back to original source column names
+### **Trust but Verify Concept**
+The AI suggests; the user decides. **Always provide an "Override" path** in the UI.
 
-## Testing Approach
+**Implementation:**
+1. AI generates suggestions (naming, types, roles)
+2. UI displays suggestions with editable defaults
+3. User can override any recommendation
+4. Final schema uses: `User > AI > Original` precedence
 
-Comprehensive test suite with 59 tests covering:
-- **Contract Builder Tests**: Schema building, transformations, contract creation, validation
-- **Data Model Tests**: Pydantic model validation, serialization, field constraints
-- **Export Tests**: Parquet generation, metadata contract saving, directory creation
+### **Traceability**
+Never lose mapping back to original source column names. All PhysicalColumn objects include:
+- `source_name`: Original CSV header
+- `target_name`: Approved standardized name
+- `ai_suggested_name`: What AI recommended
 
-When adding new features:
-- Follow existing test patterns in `tests/` directory
-- Use pytest for test discovery and execution
-- Mock API calls for LLM modules to avoid API costs
-- Verify Pydantic model validation and serialization
-- Test Polars operations with sample DataFrames
-- Run full test suite with: `pytest tests/ -v`
+### **Lazy First (MVP0)**
+All data profiling must use Polars Lazy API to handle large-scale data efficiently:
+```python
+# ✅ Correct - Lazy evaluation
+lf = pl.scan_csv("large_file.csv")
+result = lf.filter(pl.col("age") > 18).collect(streaming=True)
 
-## Current Status: MVP0 - Almost Complete (1 Blocker)
+# ❌ Wrong - Loads entire file into memory
+df = pl.read_csv("large_file.csv")
+```
 
-The implementation provides most MVP0 features but has one critical blocker:
-- ✅ File ingestion (CSV/Parquet) with Polars Eager API
-- ✅ Comprehensive Polars profiling with statistical analysis
-- ✅ LLM-powered naming convention review with violation detection
-- ✅ LLM-powered type optimization suggestions
-- ✅ Human-in-the-loop approval workflow (user can override AI suggestions)
-- ✅ Parquet file output generation with schema transformations
-- ✅ Metadata contract creation (JSON) with Identity/Physical Schema/Statistical Profile
-- ✅ Column role detection (PK, Metric, Event Marker, Category) support
-- ✅ Source → Target name mapping with full traceability
-- ✅ Streamlit UI with 4 tabs: Data Sample, Profile & Issues, AI Governance, Review & Approve
-- ✅ Comprehensive test suite (59 tests, all passing)
-- ✅ Google-style docstrings throughout codebase
-- ✅ Clean code organization with minimal comments (self-documenting)
+---
 
-**Critical Blocker for MVP0 Completion:**
-- ⚠️ Polars Lazy API migration needed in `basic_profiler.py` for large file support (>1GB)
+## Documentation Links
 
-**Remaining for Production Readiness:**
-- Additional edge case handling and error messages
-- Performance optimization for large datasets
-- Enhanced logging and monitoring
+For human-facing documentation:
+- [Project Overview](./docs/project-overview.md) - Product vision and business context
+- [Architecture](./docs/architecture.md) - Technical system design and patterns
+- [Development Guide](./docs/development-guide.md) - Workflows, standards, contributing
+- [Quickstart Guide](./docs/QUICKSTART.md) - Get started in 5 minutes
 
-For detailed metrics and next steps, see: [docs/project-status.md](./docs/project-status.md)
+For development reference:
+- [Project Status](./docs/refer/project-status.md) - Current phase, blockers, next steps
+- [Decision Records](./docs/refer/decision-records.md) - Architectural decisions (ADRs)
+- [Troubleshooting](./docs/troubleshooting.md) - Common issues and solutions
+- [Agent Selection](./docs/refer/agent-guide.md) - When to use specialized agents
 
-## Product Roadmap: MVP0 → Production
+---
 
-### MVP0: Single Source Initialization ✅ COMPLETE
-Focus: From raw CSV/Parquet to approved data with metadata contract
+## Cross-File Linking Guidelines
 
-**Status:** MVP0 fully implemented and tested
+When referencing other documentation, use these patterns:
 
-**Completed Features:**
-- ✅ Human-in-the-loop override workflow (Review & Approve tab)
-- ✅ Parquet output generation with schema transformations
-- ✅ metadata.json contract creation with three-part structure:
-  - Identity: Table name, version, source paths, created_at, created_by
-  - Physical Schema: source_name, target_name, source_type, target_type, is_nullable, role, overrides tracking
-  - Statistical Profile: row_count, null_count_pct, cardinality, min/max/mean per column
-- ✅ Column role detection and support (PK, Metric, Event Marker, Category)
-- ✅ Source → Target name mapping with full traceability (via PhysicalColumn model)
-- ✅ Complete data flow: upload → profile → AI checks → review → transform → export
-- ✅ Comprehensive test suite (59 tests)
+**For CLAUDE.md to human docs:**
+- Use absolute paths: `[Project Overview](./docs/project-overview.md)`
+- Link to specific sections: `[Architecture](./docs/architecture.md#data-flow)`
 
-**Remaining Technical Debt:**
-- [ ] Migrate from Polars Eager API to Lazy API for memory efficiency (large file handling)
-- [ ] Enhanced error handling and user feedback
-- [ ] Performance optimizations for datasets > 1GB
+**For human docs cross-linking:**
+- README → other docs: `[Quickstart Guide](./docs/QUICKSTART.md)`
+- Doc → doc: `[Architecture](./architecture.md)` (relative path)
+- Doc → external: Use full URLs
 
-### MVP1: Monitoring & Delta Ingestion
-Focus: Guardrails for recurring data with automatic mode detection
+**Avoid duplicate content:**
+- CLAUDE.md should NOT repeat project overview, architecture details, or MVPs
+- Link to human docs for context instead of copying
+- Keep CLAUDE.md focused on agent instructions and project structure
 
-MVP1 includes BOTH initialization (MVP0) and delta ingestion functionality. The system automatically detects which mode to use based on whether metadata exists.
+---
 
-**Initialization Mode** (NO metadata.json):
-- [ ] Batch/delta file processing
-- [ ] Human-in-the-loop override workflow
-- [ ] Parquet output generation
-- [ ] metadata.json contract creation
-- [ ] Column role detection
-- [ ] Source → Target name mapping
-
-**Delta Ingestion Mode** (metadata.json EXISTS):
-- [ ] Automated audit against metadata baseline
-- [ ] Drift detection (schema, type, null/value drift)
-- [ ] Health Report generation with warnings/errors
-- [ ] User approval workflow for changes
-- [ ] Conditional append with version control
-
-### MVP2: Governance & Modernization
-Focus: Scaling standards across organization
-
-- [ ] Semantic renaming suggestions
-- [ ] Pattern learning from metadata directory
-- [ ] Centralized governance features
-
-## Documentation
-- [Project Spec](docs/project-spec.md) - Full requirements and workflow definition
-- [Architecture](docs/architecture.md) - System design, patterns, and technical decisions
-- [Decision Records](docs/decision-records.md) - Architectural decisions (ADRs)
-- [Development Guide](docs/development-guide.md) - Workflows, troubleshooting, contributing guidelines
-- [Agent Usage Guide](docs/agent-usage-guide.md) - Agent selection and tool usage logic
-- [Project Status](docs/project-status.md) - Current phase, blockers, next steps
-- [Changelog](docs/changelog.md) - Version history and release notes
-
-**Important:** See `docs/development-guide.md` for detailed development workflows, Git practices, security policies, and troubleshooting.
-
-## References
-- [Polars Documentation](https://docs.pola.rs/)
-- [Pydantic v2 Docs](https://docs.pydantic.dev/2.0/)
-- [Streamlit Docs](https://docs.streamlit.io/)
-- [OpenAI API Docs](https://platform.openai.com/docs/)
+**Document version:** 3.0
+**Purpose:** Claude Code agent instructions
+**Maintained by:** Development team
